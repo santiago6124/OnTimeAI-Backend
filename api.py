@@ -341,6 +341,25 @@ def _install_local_db_copy(source: Path, target: Path) -> None:
         snapshot_path.unlink(missing_ok=True)
 
 
+def _inyectar_vuelo_demo(snapshot_path: Path) -> None:
+    """Agrega el vuelo de demo a la copia local si `VUELO_DEMO_SALIDA_UTC` está.
+
+    Solo toca la copia privada de la API, nunca el objeto de GCS. Si falla, se
+    sigue con la copia tal como vino: una demo no puede tirar el refresh.
+    Ver `ontimeai/vuelo_demo.py`.
+    """
+    from ontimeai import vuelo_demo
+
+    salida = vuelo_demo.salida_configurada()
+    if salida is None:
+        return
+    try:
+        ciclos = vuelo_demo.inyectar(snapshot_path, salida)
+        print(f"[vuelo_demo] inyectado con salida {salida.isoformat()} ({ciclos} ciclos)")
+    except (OSError, sqlite3.Error) as exc:
+        print(f"[vuelo_demo] no se pudo inyectar: {exc}")
+
+
 def _refresh_db_from_gcs(*, force: bool = False) -> bool:
     """Install a verified GCS snapshot without exposing a partial file.
 
@@ -377,6 +396,8 @@ def _refresh_db_from_gcs(*, force: bool = False) -> bool:
             raise sqlite3.DatabaseError(
                 f"downloaded generation {generation} failed PRAGMA quick_check"
             )
+
+        _inyectar_vuelo_demo(snapshot_path)
 
         # POSIX replacement is atomic. Existing immutable readers keep their
         # old file descriptor; new requests open the complete new snapshot.
